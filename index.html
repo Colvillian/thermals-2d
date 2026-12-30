@@ -1,0 +1,1922 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Multi-Ridge Mountain Thermal Winds — Raycast Shadow &amp; Flow Simulator</title>
+  <style>
+    /* =========================================================================
+       TACTICAL DARK UI — ZERO EXTERNAL DEPENDENCIES
+       ========================================================================= */
+    :root {
+      --bg-base: #070b12;
+      --bg-panel: #0e1522;
+      --bg-card: #131c2e;
+      --bg-input: #1a253a;
+      --border: #24324a;
+      --border-strong: #334766;
+      --text-main: #eef2f7;
+      --text-muted: #8fa3bf;
+      --text-dim: #607491;
+      --accent-sky: #38bdf8;
+      --accent-amber: #fbbf24;
+      --accent-coral: #f97316;
+      --accent-emerald: #10b981;
+      --accent-violet: #a855f7;
+      --accent-cyan: #22d3ee;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: var(--bg-base);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      line-height: 1.4;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Header */
+    .topbar {
+      background: rgba(14, 21, 34, 0.92);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(8px);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, rgba(251,191,36,0.2), rgba(56,189,248,0.2));
+      border: 1px solid var(--border-strong);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .brand h1 {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--text-main);
+    }
+
+    .brand p {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      background: rgba(7, 11, 18, 0.7);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    /* Main Container */
+    .workspace {
+      max-width: 1400px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 12px 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex: 1;
+    }
+
+    /* Slope Telemetry Strip */
+    .telemetry-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .telem-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .telem-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .telem-label {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+
+    .badge {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid transparent;
+    }
+
+    .badge-sun {
+      background: rgba(251, 191, 36, 0.14);
+      color: #fde68a;
+      border-color: rgba(251, 191, 36, 0.35);
+    }
+
+    .badge-shadow {
+      background: rgba(56, 189, 248, 0.12);
+      color: #7dd3fc;
+      border-color: rgba(56, 189, 248, 0.3);
+    }
+
+    .badge-night {
+      background: rgba(100, 116, 139, 0.18);
+      color: #cbd5e1;
+      border-color: rgba(100, 116, 139, 0.35);
+    }
+
+    .telem-flow {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+
+    .flow-up { color: #fbbf24; }
+    .flow-rev { color: #94a3b8; }
+    .flow-down { color: #38bdf8; }
+    .flow-pool { color: #22d3ee; }
+
+    /* Canvas Stage */
+    .canvas-stage {
+      position: relative;
+      background: #04070d;
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+    }
+
+    #canvas-wrapper {
+      width: 100%;
+      height: 460px;
+      position: relative;
+      cursor: crosshair;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .hud-pill {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      background: rgba(7, 11, 18, 0.78);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 11px;
+      color: var(--text-muted);
+      pointer-events: none;
+      backdrop-filter: blur(4px);
+    }
+
+    .hud-pill strong {
+      color: var(--text-main);
+    }
+
+    .hud-clock {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: rgba(7, 11, 18, 0.8);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 6px 12px;
+      text-align: right;
+      pointer-events: none;
+      backdrop-filter: blur(4px);
+    }
+
+    .hud-clock-time {
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-main);
+      line-height: 1.1;
+    }
+
+    .hud-clock-phase {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--accent-amber);
+    }
+
+    /* Controls Dashboard */
+    .controls-panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: grid;
+      grid-template-columns: 1.35fr 1.15fr 0.9fr;
+      gap: 16px;
+    }
+
+    .ctrl-col {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .ctrl-col + .ctrl-col {
+      border-left: 1px solid var(--border);
+      padding-left: 16px;
+    }
+
+    .slider-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .slider-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .slider-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    .slider-val {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent-sky);
+      background: var(--bg-base);
+      border: 1px solid var(--border);
+      padding: 2px 7px;
+      border-radius: 5px;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-strong);
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #f8fafc;
+      border: 2px solid var(--accent-sky);
+      margin-top: -6px;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.45);
+    }
+
+    input[type="range"]::-moz-range-track {
+      height: 6px;
+      border-radius: 999px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-strong);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #f8fafc;
+      border: 2px solid var(--accent-sky);
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .btn {
+      font-family: var(--font-sans);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-card);
+      color: var(--text-main);
+      cursor: pointer;
+      transition: background 0.14s, border-color 0.14s, transform 0.08s;
+    }
+
+    .btn:hover {
+      background: var(--bg-input);
+      border-color: var(--accent-sky);
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-primary {
+      background: var(--accent-sky);
+      color: #04101c;
+      border-color: var(--accent-sky);
+      font-weight: 700;
+    }
+
+    .btn-primary:hover {
+      background: #7dd3fc;
+      border-color: #7dd3fc;
+    }
+
+    .btn-playing {
+      background: var(--accent-amber);
+      color: #1c1202;
+      border-color: var(--accent-amber);
+    }
+
+    .btn-playing:hover {
+      background: #fde047;
+      border-color: #fde047;
+    }
+
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .toggle-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .toggle-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      background: var(--bg-base);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 8px;
+      font-size: 11px;
+      color: var(--text-main);
+      cursor: pointer;
+    }
+
+    .toggle-item:hover {
+      border-color: var(--border-strong);
+    }
+
+    .toggle-item input {
+      accent-color: var(--accent-sky);
+      width: 14px;
+      height: 14px;
+      cursor: pointer;
+    }
+
+    .pin-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--bg-base);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 9px;
+      font-size: 11px;
+    }
+
+    .pin-dots {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Tactical Notes Panel */
+    .tactical-panel {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .tactical-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+
+    .tactical-tag {
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-right: 6px;
+    }
+
+    .tag-hunt { color: var(--accent-emerald); }
+    .tag-fire { color: var(--accent-coral); }
+
+    /* Responsive Breakpoints */
+    @media (max-width: 1024px) {
+      .controls-panel {
+        grid-template-columns: 1fr;
+      }
+      .ctrl-col + .ctrl-col {
+        border-left: none;
+        border-top: 1px solid var(--border);
+        padding-left: 0;
+        padding-top: 12px;
+      }
+      .telemetry-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 640px) {
+      #canvas-wrapper {
+        height: 340px;
+      }
+      .tactical-panel {
+        grid-template-columns: 1fr;
+      }
+      .preset-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .hud-pill {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Header -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 19h5l5-7 4 4 4-9 2 12"/>
+        </svg>
+      </div>
+      <div>
+        <h1>Multi-Ridge Mountain Thermal Winds</h1>
+        <p>2D Raycast Sun-Shadow Engine • Secondary Ridge, Hidden Draw &amp; Primary Face</p>
+      </div>
+    </div>
+
+    <div class="legend">
+      <span class="legend-item"><span class="dot" style="background:#fbbf24;box-shadow:0 0 6px #fbbf24;"></span>Warm Anabatic</span>
+      <span class="legend-item"><span class="dot" style="background:#cbd5e1;"></span>Transition</span>
+      <span class="legend-item"><span class="dot" style="background:#38bdf8;box-shadow:0 0 6px #38bdf8;"></span>Cool Katabatic</span>
+      <span class="legend-item"><span class="dot" style="background:#10b981;"></span><span class="dot" style="background:#a855f7;"></span><span class="dot" style="background:#f59e0b;"></span>Scent/Smoke Pins</span>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="workspace">
+
+    <!-- Live Slope Telemetry Strip -->
+    <section class="telemetry-strip">
+      <div class="telem-card">
+        <div class="telem-header">
+          <span class="telem-label">1. Outer Front Face</span>
+          <span id="badge-outer" class="badge badge-sun">SUNLIT</span>
+        </div>
+        <div id="flow-outer" class="telem-flow flow-up">↑ Strong Upslope</div>
+      </div>
+
+      <div class="telem-card">
+        <div class="telem-header">
+          <span class="telem-label">2. Inner Backslope</span>
+          <span id="badge-inner" class="badge badge-shadow">SHADOWED</span>
+        </div>
+        <div id="flow-inner" class="telem-flow flow-down">↓ Downslope Drainage</div>
+      </div>
+
+      <div class="telem-card">
+        <div class="telem-header">
+          <span class="telem-label">3. Tall Main Face</span>
+          <span id="badge-main" class="badge badge-sun">SUNLIT</span>
+        </div>
+        <div id="flow-main" class="telem-flow flow-up">↑ Strong Upslope</div>
+      </div>
+
+      <div class="telem-card">
+        <div class="telem-header">
+          <span class="telem-label">4. Inner Draw Pool</span>
+          <span id="badge-draw" class="badge badge-shadow">COOL</span>
+        </div>
+        <div id="flow-draw" class="telem-flow flow-pool">≈ Moderate Pooling</div>
+      </div>
+    </section>
+
+    <!-- Canvas Stage -->
+    <section class="canvas-stage">
+      <div class="hud-pill">
+        Click anywhere to drop up to <strong>3 Scent / Smoke Pins</strong> (Emerald • Violet • Gold)
+      </div>
+      <div class="hud-clock">
+        <div id="clock-time" class="hud-clock-time">09:30</div>
+        <div id="clock-phase" class="hud-clock-phase">Mid-Morning</div>
+      </div>
+      <div id="canvas-wrapper">
+        <canvas id="simCanvas"></canvas>
+      </div>
+    </section>
+
+    <!-- Controls Dashboard -->
+    <section class="controls-panel">
+      <!-- Column 1: Time & Presets -->
+      <div class="ctrl-col">
+        <div class="slider-group">
+          <div class="slider-head">
+            <label for="timeSlider" class="slider-label">Time of Day (24h)</label>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span id="timeReadout" class="slider-val">09:30</span>
+              <button id="playBtn" type="button" class="btn btn-primary">▶ Play 24h</button>
+            </div>
+          </div>
+          <input id="timeSlider" type="range" min="0" max="24" step="0.05" value="9.5" />
+        </div>
+
+        <div class="preset-grid">
+          <button type="button" class="btn preset-btn" data-time="6.5">Dawn (06:30)</button>
+          <button type="button" class="btn preset-btn" data-time="9.5">Mid-AM (09:30)</button>
+          <button type="button" class="btn preset-btn" data-time="12.5">Noon (12:30)</button>
+          <button type="button" class="btn preset-btn" data-time="16.5">Late PM (16:30)</button>
+          <button type="button" class="btn preset-btn" data-time="19.5">Dusk (19:30)</button>
+          <button type="button" class="btn preset-btn" data-time="0.0">Midnight (00:00)</button>
+        </div>
+      </div>
+
+      <!-- Column 2: Environmental Sliders -->
+      <div class="ctrl-col">
+        <div class="slider-group">
+          <div class="slider-head">
+            <label for="sunSlider" class="slider-label">Sun Intensity</label>
+            <span id="sunReadout" class="slider-val" style="color:#fbbf24;">85%</span>
+          </div>
+          <input id="sunSlider" type="range" min="0" max="100" step="1" value="85" />
+        </div>
+
+        <div class="slider-group">
+          <div class="slider-head">
+            <label for="waterSlider" class="slider-label">Draw Water Cooling</label>
+            <span id="waterReadout" class="slider-val" style="color:#22d3ee;">35% (Creek)</span>
+          </div>
+          <input id="waterSlider" type="range" min="0" max="100" step="1" value="35" />
+        </div>
+
+        <div class="slider-group">
+          <div class="slider-head">
+            <label for="windSlider" class="slider-label">Ridgetop Wind</label>
+            <span id="windReadout" class="slider-val" style="color:#cbd5e1;">0 mph (Calm)</span>
+          </div>
+          <input id="windSlider" type="range" min="-10" max="10" step="0.5" value="0" />
+        </div>
+      </div>
+
+      <!-- Column 3: Tactical Overlays & Pins -->
+      <div class="ctrl-col">
+        <div class="toggle-grid">
+          <label class="toggle-item">
+            <span>Cast Shadows</span>
+            <input id="toggleShadows" type="checkbox" checked />
+          </label>
+          <label class="toggle-item">
+            <span>Wind Arrows</span>
+            <input id="toggleArrows" type="checkbox" checked />
+          </label>
+          <label class="toggle-item">
+            <span>Thermal Glow</span>
+            <input id="toggleGlow" type="checkbox" checked />
+          </label>
+          <label class="toggle-item">
+            <span>Thermal Lag</span>
+            <input id="toggleLag" type="checkbox" checked />
+          </label>
+        </div>
+
+        <div class="pin-bar">
+          <div class="pin-dots">
+            <span style="color:var(--text-muted);font-weight:600;">Pins:</span>
+            <span id="pinCountText" style="font-family:var(--font-mono);font-weight:700;color:var(--text-main);">1 / 3</span>
+          </div>
+          <button id="clearPinsBtn" type="button" class="btn">Clear Pins</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Dynamic Tactical Notes -->
+    <section class="tactical-panel">
+      <div class="tactical-card">
+        <span class="tactical-tag tag-hunt">Hunting:</span>
+        <span id="huntingNote">Analyzing differential ridge heating and inner-draw scent behavior...</span>
+      </div>
+      <div class="tactical-card">
+        <span class="tactical-tag tag-fire">Wildland Fire:</span>
+        <span id="fireNote">Analyzing slope-driven upslope runs and shadow-induced reversals...</span>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    /**
+     * Multi-Ridge Mountain Thermal Winds Simulator
+     * --------------------------------------------
+     * Self-contained 2D cross-section with:
+     * - Custom multi-ridge terrain (Left Basin -> Secondary Ridge -> Hidden Draw -> Primary Ridge)
+     * - Real-time 2D raycast sun-shadow & volumetric shadow projection
+     * - Per-column thermal inertia (lag) & Lambertian solar insolation
+     * - 480+ ambient thermal particles + up to 3 interactive color-coded scent/smoke pins
+     */
+    (function () {
+      'use strict';
+
+      // =======================================================================
+      // 1. DOM ELEMENTS & STATE
+      // =======================================================================
+      const canvas = document.getElementById('simCanvas');
+      const ctx = canvas.getContext('2d');
+      const wrapper = document.getElementById('canvas-wrapper');
+
+      const timeSlider = document.getElementById('timeSlider');
+      const sunSlider = document.getElementById('sunSlider');
+      const waterSlider = document.getElementById('waterSlider');
+      const windSlider = document.getElementById('windSlider');
+      const playBtn = document.getElementById('playBtn');
+      const clearPinsBtn = document.getElementById('clearPinsBtn');
+
+      const toggleShadows = document.getElementById('toggleShadows');
+      const toggleArrows = document.getElementById('toggleArrows');
+      const toggleGlow = document.getElementById('toggleGlow');
+      const toggleLag = document.getElementById('toggleLag');
+
+      const timeReadout = document.getElementById('timeReadout');
+      const sunReadout = document.getElementById('sunReadout');
+      const waterReadout = document.getElementById('waterReadout');
+      const windReadout = document.getElementById('windReadout');
+      const clockTime = document.getElementById('clock-time');
+      const clockPhase = document.getElementById('clock-phase');
+      const pinCountText = document.getElementById('pinCountText');
+
+      const badgeOuter = document.getElementById('badge-outer');
+      const flowOuter = document.getElementById('flow-outer');
+      const badgeInner = document.getElementById('badge-inner');
+      const flowInner = document.getElementById('flow-inner');
+      const badgeMain = document.getElementById('badge-main');
+      const flowMain = document.getElementById('flow-main');
+      const badgeDraw = document.getElementById('badge-draw');
+      const flowDraw = document.getElementById('flow-draw');
+      const huntingNote = document.getElementById('huntingNote');
+      const fireNote = document.getElementById('fireNote');
+
+      const state = {
+        timeOfDay: 9.5,        // Start at 09:30 Mid-Morning to immediately showcase ridge shadows!
+        sunIntensity: 0.85,    // 0..1
+        waterCooling: 0.35,    // 0..1 (0 = dry draw)
+        ridgetopWind: 0,       // -10..+10 mph
+        showShadows: true,
+        showArrows: true,
+        showGlow: true,
+        thermalLag: true,
+        isPlaying: false,
+        playSpeed: 1.25,       // simulated hours per real second
+        width: 960,
+        height: 460,
+        dpr: Math.min(window.devicePixelRatio || 1, 2),
+        animTime: 0
+      };
+
+      // =======================================================================
+      // 2. EXACT MULTI-RIDGE TERRAIN PROFILE & DISCRETE COLUMNS
+      // =======================================================================
+      // Normalized coordinates: nx in [0, 1] left-to-right, ny in [0, 1] top-to-bottom.
+      const N_COLS = 240;
+      const terrainY = new Float32Array(N_COLS + 1);
+      const terrainSlope = new Float32Array(N_COLS + 1);
+      const surfaceThermal = new Float32Array(N_COLS + 1); // Smoothed thermal state [-1, +1]
+      const targetThermal = new Float32Array(N_COLS + 1);
+      const isLit = new Uint8Array(N_COLS + 1);            // 1 = sunlit, 0 = shadowed
+      const shadowTopY = new Float32Array(N_COLS + 1);     // Y of shadow boundary above column
+
+      const DRAW_CENTER_NX = 0.73;
+      const DRAW_WATER_Y = 0.785;
+
+      function smoothstep(edge0, edge1, x) {
+        const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+        return t * t * (3 - 2 * t);
+      }
+
+      /**
+       * Exact terrain cross-section matching the sketch:
+       * - 0.00..0.26: Flat low basin/bench (ny ~ 0.84)
+       * - 0.26..0.48: Outer Front Slope climbing to rounded Front Ridge peak (ny ~ 0.50)
+       * - 0.48..0.73: Inner Backslope dropping into deeper Inner Draw (ny ~ 0.79)
+       * - 0.73..0.89: Steep Tall Main Face climbing to Primary Ridge plateau (ny ~ 0.24)
+       * - 0.89..1.00: High Primary Ridge plateau (ny ~ 0.24)
+       */
+      function evalTerrainY(nx) {
+        let y;
+        if (nx < 0.26) {
+          // Flat basin with subtle gentle rise toward toe of slope
+          y = 0.845 - 0.012 * smoothstep(0.0, 0.26, nx);
+        } else if (nx < 0.48) {
+          // Outer front slope climbing steadily to rounded Front Ridge peak
+          const u = smoothstep(0.26, 0.48, nx);
+          y = 0.833 - 0.333 * u;
+        } else if (nx < 0.73) {
+          // Inner backslope dropping into Hidden Draw
+          const u = smoothstep(0.48, 0.73, nx);
+          y = 0.500 + 0.295 * u;
+        } else if (nx < 0.89) {
+          // Steep Tall Main Face climbing to Primary Ridge
+          const u = smoothstep(0.73, 0.89, nx);
+          y = 0.795 - 0.555 * u;
+        } else {
+          // High Primary Ridge plateau
+          const u = smoothstep(0.89, 1.0, nx);
+          y = 0.240 - 0.008 * u;
+        }
+        // Subtle natural micro-undulation
+        const micro = Math.sin(nx * 42) * 0.003 + Math.cos(nx * 85) * 0.0015;
+        return y + micro;
+      }
+
+      function initTerrain() {
+        for (let i = 0; i <= N_COLS; i++) {
+          terrainY[i] = evalTerrainY(i / N_COLS);
+        }
+        for (let i = 0; i <= N_COLS; i++) {
+          const iPrev = Math.max(0, i - 1);
+          const iNext = Math.min(N_COLS, i + 1);
+          const dx = (iNext - iPrev) / N_COLS;
+          terrainSlope[i] = (terrainY[iNext] - terrainY[iPrev]) / dx;
+          surfaceThermal[i] = 0;
+        }
+      }
+
+      function getTerrainYAt(nx) {
+        const clamped = Math.max(0, Math.min(1, nx));
+        const f = clamped * N_COLS;
+        const i0 = Math.floor(f);
+        const i1 = Math.min(N_COLS, i0 + 1);
+        const frac = f - i0;
+        return terrainY[i0] * (1 - frac) + terrainY[i1] * frac;
+      }
+
+      function getAirFloorY(nx) {
+        const ty = getTerrainYAt(nx);
+        if (state.waterCooling > 0.01 && Math.abs(nx - DRAW_CENTER_NX) < 0.045) {
+          return Math.min(ty, DRAW_WATER_Y);
+        }
+        return ty;
+      }
+
+      function getColIndex(nx) {
+        return Math.max(0, Math.min(N_COLS, Math.round(nx * N_COLS)));
+      }
+
+      // Deterministic stars & vegetation
+      const stars = Array.from({ length: 85 }, (_, i) => ({
+        nx: ((i * 67.31) % 100) / 100,
+        ny: ((i * 41.17) % 58) / 100,
+        r: 0.6 + (i % 3) * 0.45,
+        phase: i * 0.9
+      }));
+
+      const trees = [];
+      for (let i = 0; i < 65; i++) {
+        const nx = 0.02 + (i / 65) * 0.96;
+        const idx = getColIndex(nx);
+        const steepness = Math.abs(terrainSlope[idx]);
+        // Adapt tree density & size to slope steepness (sparser on very steep rocky main face)
+        if (steepness > 2.8 && (i % 3 !== 0)) continue;
+        trees.push({
+          nx,
+          size: steepness > 2.2 ? 0.55 + (i % 3) * 0.1 : 0.75 + (i % 4) * 0.12,
+          isConifer: nx > 0.46 || (i % 2 === 0)
+        });
+      }
+
+      // =======================================================================
+      // 3. REAL-TIME SUN ARC & 2D RAYCAST SHADOW ENGINE
+      // =======================================================================
+      /**
+       * Computes sun position in normalized canvas coordinates.
+       * Rises left (~06:00), solar noon (~12:30), sets right (~19:00).
+       */
+      function getSunPosition(t) {
+        const sunrise = 6.0;
+        const sunset = 19.0;
+        const prog = (t - sunrise) / (sunset - sunrise); // 0 at sunrise, 0.5 at 12:30, 1 at sunset
+        const angle = prog * Math.PI;
+        const sunX = 0.04 + prog * 0.92;
+        // Arc peaks high at ny = 0.09, drops below horizon (ny = 0.86) at 06:00 and 19:00
+        const sunY = 0.82 - Math.sin(angle) * 0.73;
+        const aboveHorizon = t > sunrise && t < sunset && sunY < 0.82;
+        const elevation = Math.max(0, Math.sin(angle));
+        return { sunX, sunY, prog, aboveHorizon, elevation };
+      }
+
+      /**
+       * Performs real-time 2D raycast shadow calculation for every terrain column
+       * and computes target surface thermal values + exact shadow ceiling heights.
+       */
+      function updateSolarAndThermal(dt, instant) {
+        const sun = getSunPosition(state.timeOfDay);
+        const sunInt = state.sunIntensity;
+        const nightCoolBase = (1 - Math.min(1, sun.elevation * 2.2)) * (0.65 + 0.35 * sunInt);
+
+        for (let i = 0; i <= N_COLS; i++) {
+          const nx = i / N_COLS;
+          const ty = terrainY[i];
+
+          let lit = 0;
+          let maxShadowY = ty; // Lowest y (highest altitude) of occluding ray
+
+          if (sun.aboveHorizon && sunInt > 0.01) {
+            lit = 1;
+            const dxTotal = sun.sunX - nx;
+            const dyTotal = sun.sunY - ty;
+
+            if (Math.abs(dxTotal) > 0.002) {
+              const dir = dxTotal > 0 ? 1 : -1;
+              const startCol = i + dir;
+              const endCol = Math.max(0, Math.min(N_COLS, Math.round(sun.sunX * N_COLS)));
+
+              // Raymarch across terrain columns between point and sun
+              for (let k = startCol; dir > 0 ? k <= endCol : k >= endCol; k += dir) {
+                const kx = k / N_COLS;
+                const frac = (kx - nx) / dxTotal;
+                if (frac <= 0.002 || frac >= 0.998) continue;
+                const rayY = ty + dyTotal * frac;
+                if (terrainY[k] < rayY - 0.001) {
+                  lit = 0;
+                  // Project the occluding ridge peak back to column i to find volumetric shadow ceiling
+                  const peakX = kx;
+                  const peakY = terrainY[k];
+                  const denom = sun.sunX - peakX;
+                  if (Math.abs(denom) > 0.001) {
+                    const castY = peakY + (nx - peakX) * ((peakY - sun.sunY) / (peakX - sun.sunX));
+                    if (castY < maxShadowY) {
+                      maxShadowY = Math.max(0, castY);
+                    }
+                  }
+                }
+              }
+            }
+          }
+
+          isLit[i] = lit;
+          shadowTopY[i] = lit ? ty : maxShadowY;
+
+          // Compute Lambertian cosine factor from surface normal to sun ray
+          let insolation = 0;
+          if (lit) {
+            const slope = terrainSlope[i];
+            // Upward surface normal: (-slope, -1) normalized (since +y is down)
+            const nLen = Math.hypot(slope, 1);
+            const normX = slope / nLen;
+            const normY = -1 / nLen;
+
+            const toSunX = sun.sunX - nx;
+            const toSunY = sun.sunY - ty;
+            const sLen = Math.hypot(toSunX, toSunY) || 1;
+            const dot = Math.max(0, (normX * toSunX + normY * toSunY) / sLen);
+
+            insolation = Math.pow(dot, 0.75) * sunInt * 1.18;
+          }
+
+          // Shaded daytime slopes still cool relative to sunlit slopes, especially in the draw
+          const daytimeShadeCool = (sun.aboveHorizon && !lit) ? 0.36 : 0;
+          const target = Math.max(-1, Math.min(1, insolation - nightCoolBase * 0.82 - daytimeShadeCool));
+          targetThermal[i] = target;
+
+          // Apply thermal inertia (lag) or instant snap
+          if (instant || !state.thermalLag) {
+            surfaceThermal[i] = target;
+          } else {
+            // Smooth thermal response (~30-60 simulated minutes feel)
+            const rate = state.isPlaying ? 1.8 : 2.6;
+            surfaceThermal[i] += (target - surfaceThermal[i]) * Math.min(1, dt * rate);
+          }
+        }
+
+        return sun;
+      }
+
+      // =======================================================================
+      // 4. THERMALLY DRIVEN WIND FIELD PHYSICS
+      // =======================================================================
+      function getWindField(nx, ny, sun) {
+        const floorY = getAirFloorY(nx);
+        const h = floorY - ny; // Height above local surface (> 0 in air)
+        if (h < -0.004) return { vx: 0, vy: 0, temp: 0 };
+
+        const idx = getColIndex(nx);
+        const slope = terrainSlope[idx];
+        const thermal = surfaceThermal[idx];
+
+        // Boundary layer decay with height above terrain
+        const bl = Math.exp(-Math.max(0, h) / 0.115);
+        const aloft = 1 - Math.exp(-Math.max(0, h) / 0.14);
+
+        let vx = 0;
+        let vy = 0;
+        let temp = thermal * Math.exp(-Math.max(0, h) / 0.15);
+
+        // 1. SLOPE-DRIVEN ANABATIC / KATABATIC FLOW
+        // Tangent pointing UPSLOPE: if slope < 0 (rising to right), upslope is (+1, slope);
+        // if slope > 0 (falling to right), upslope is (-1, -slope).
+        const absSlope = Math.abs(slope);
+        if (absSlope > 0.08) {
+          const sign = slope < 0 ? 1 : -1;
+          const mag = Math.hypot(1, slope);
+          const upX = (sign * 1) / mag;
+          const upY = (sign * slope) / mag; // Always negative (upward)
+
+          const slopeFactor = Math.min(1.25, 0.45 + absSlope * 0.45);
+          const speed = thermal * 0.22 * slopeFactor * bl;
+          vx += upX * speed;
+          vy += upY * speed;
+        } else if (nx < 0.27) {
+          // Flat left basin: nighttime katabatic drainage spills gently left across the basin;
+          // daytime draws air gently right toward the heated Outer Front Face.
+          const outerThermal = surfaceThermal[getColIndex(0.36)];
+          vx += outerThermal * 0.095 * bl;
+        }
+
+        // 2. RIDGE-CREST THERMAL LIFT (Front Ridge ~0.48, Primary Ridge ~0.89)
+        const frontPeakProx = Math.exp(-Math.pow((nx - 0.48) / 0.06, 2));
+        const frontThermal = surfaceThermal[getColIndex(0.48)];
+        if (frontThermal > 0.08) {
+          vy -= frontThermal * 0.13 * frontPeakProx * Math.exp(-Math.max(0, h) / 0.30);
+        }
+
+        const mainPeakProx = Math.exp(-Math.pow((nx - 0.89) / 0.07, 2));
+        const mainThermal = surfaceThermal[getColIndex(0.86)];
+        if (mainThermal > 0.08) {
+          vy -= mainThermal * 0.16 * mainPeakProx * Math.exp(-Math.max(0, h) / 0.34);
+        }
+
+        // 3. INNER DRAW COLD-AIR POOLING & WATER COOLING
+        const drawDist = Math.abs(nx - DRAW_CENTER_NX);
+        const inDrawHoriz = Math.exp(-Math.pow(drawDist / 0.095, 2));
+        const drawThermal = surfaceThermal[getColIndex(DRAW_CENTER_NX)];
+        const poolStrength = Math.max(0, state.waterCooling * 0.75 + Math.max(0, -drawThermal) * 0.65);
+
+        if (poolStrength > 0.05) {
+          const poolHeight = 0.07 + poolStrength * 0.09;
+          const inPool = Math.exp(-Math.max(0, h) / poolHeight) * inDrawHoriz;
+          vy += poolStrength * 0.065 * inPool;
+          if (vy < 0) vy *= (1 - 0.72 * inPool * Math.min(1, poolStrength));
+          temp -= poolStrength * 0.85 * inPool;
+        }
+
+        // 4. OPTIONAL RIDGETOP AMBIENT WIND & LEE-SIDE EDDIES
+        if (Math.abs(state.ridgetopWind) > 0.1) {
+          const windNorm = state.ridgetopWind / 10; // -1..+1
+          // Stronger aloft, sheltered in the inner draw
+          const shelter = 1 - 0.68 * inDrawHoriz * Math.exp(-Math.max(0, h) / 0.18);
+          vx += windNorm * 0.24 * (0.28 + 0.72 * aloft) * shelter;
+
+          // Subtle terrain-following deflection over ridges
+          if (h < 0.16) {
+            vy += windNorm * slope * 0.055 * (1 - h / 0.16);
+          }
+
+          // Lee-side rotor/eddy inside the inner draw when wind blows over ridges
+          const leeEddy = inDrawHoriz * Math.exp(-Math.pow((h - 0.09) / 0.08, 2));
+          if (leeEddy > 0.1) {
+            const rotorDir = windNorm > 0 ? 1 : -1;
+            const relX = (nx - DRAW_CENTER_NX) / 0.08;
+            const relY = (h - 0.09) / 0.07;
+            vx += -relY * rotorDir * Math.abs(windNorm) * 0.09 * leeEddy;
+            vy += -relX * rotorDir * Math.abs(windNorm) * 0.07 * leeEddy;
+          }
+        }
+
+        // 5. SUBTLE TRANSITION EDDIES & TURBULENCE
+        const trans = Math.exp(-Math.pow(thermal * 3.0, 2));
+        const tPhase = state.animTime * 0.85;
+        vx += Math.sin(ny * 22 + tPhase) * Math.cos(nx * 20) * (0.012 + 0.022 * trans);
+        vy += -Math.cos(ny * 22 + tPhase) * Math.sin(nx * 20) * (0.010 + 0.018 * trans);
+
+        // 6. GROUND COLLISION REPULSION
+        if (h < 0.022) {
+          vy -= (0.022 - h) * 2.1;
+        }
+
+        temp = Math.max(-1, Math.min(1, temp));
+        return { vx, vy, temp };
+      }
+
+      // =======================================================================
+      // 5. PARTICLE SYSTEMS (480 AMBIENT + UP TO 3 COLOR-CODED PINS)
+      // =======================================================================
+      const AMBIENT_COUNT = 480;
+      const ambientParticles = [];
+
+      const PIN_PALETTE = [
+        { name: 'Emerald', hex: '#10b981', rgb: '16, 185, 129' },
+        { name: 'Violet',  hex: '#a855f7', rgb: '168, 85, 247' },
+        { name: 'Gold',    hex: '#f59e0b', rgb: '245, 158, 11' }
+      ];
+
+      // Default pin inside the inner draw so users immediately see hidden-draw scent behavior
+      const pins = [
+        { nx: 0.71, ny: 0.72, colorIdx: 0, particles: [] }
+      ];
+      let nextPinColorIdx = 1;
+
+      function spawnAmbient(p) {
+        const nx = 0.015 + Math.random() * 0.97;
+        const floorY = getAirFloorY(nx);
+        const r = Math.random();
+        const heightAbove = r < 0.68 ? Math.pow(Math.random(), 1.7) * 0.24 : Math.random() * Math.max(0.05, floorY - 0.06);
+        const ny = Math.max(0.04, floorY - heightAbove);
+        p.nx = nx;
+        p.ny = ny;
+        p.age = 0;
+        p.maxAge = 3.2 + Math.random() * 4.2;
+        p.temp = 0;
+        p.trail = [{ nx, ny }];
+      }
+
+      for (let i = 0; i < AMBIENT_COUNT; i++) {
+        const p = {};
+        spawnAmbient(p);
+        p.age = Math.random() * p.maxAge;
+        ambientParticles.push(p);
+      }
+
+      function spawnPinParticle(pin, p) {
+        const nx = Math.max(0.01, Math.min(0.99, pin.nx + (Math.random() - 0.5) * 0.01));
+        const floorY = getAirFloorY(nx);
+        const ny = Math.max(0.04, Math.min(floorY - 0.008, pin.ny + (Math.random() - 0.5) * 0.01));
+        p.nx = nx;
+        p.ny = ny;
+        p.age = 0;
+        p.maxAge = 2.4 + Math.random() * 2.2;
+        p.size = 2.2 + Math.random() * 2.2;
+      }
+
+      function initPinParticles(pin) {
+        pin.particles = [];
+        for (let i = 0; i < 85; i++) {
+          const p = {};
+          spawnPinParticle(pin, p);
+          p.age = Math.random() * p.maxAge;
+          pin.particles.push(p);
+        }
+      }
+
+      pins.forEach(initPinParticles);
+
+      function updateParticles(dt, sun) {
+        for (let i = 0; i < ambientParticles.length; i++) {
+          const p = ambientParticles[i];
+          p.age += dt;
+          const f = getWindField(p.nx, p.ny, sun);
+          p.nx += f.vx * dt;
+          p.ny += f.vy * dt;
+          p.temp = p.temp * 0.84 + f.temp * 0.16;
+
+          const floorY = getAirFloorY(p.nx);
+          if (p.ny > floorY - 0.005) p.ny = floorY - 0.005;
+
+          p.trail.push({ nx: p.nx, ny: p.ny });
+          if (p.trail.length > 9) p.trail.shift();
+
+          if (p.age >= p.maxAge || p.nx < 0.004 || p.nx > 0.996 || p.ny < 0.02) {
+            spawnAmbient(p);
+          }
+        }
+
+        for (let k = 0; k < pins.length; k++) {
+          const pin = pins[k];
+          for (let i = 0; i < pin.particles.length; i++) {
+            const p = pin.particles[i];
+            p.age += dt;
+            const f = getWindField(p.nx, p.ny, sun);
+            const diff = 0.014 * dt;
+            p.nx += f.vx * dt + (Math.random() - 0.5) * diff;
+            p.ny += f.vy * dt + (Math.random() - 0.5) * diff;
+
+            const floorY = getAirFloorY(p.nx);
+            if (p.ny > floorY - 0.007) p.ny = floorY - 0.007;
+
+            if (p.age >= p.maxAge || p.nx < 0.005 || p.nx > 0.995 || p.ny < 0.02) {
+              spawnPinParticle(pin, p);
+            }
+          }
+        }
+      }
+
+      // =======================================================================
+      // 6. RENDERING ENGINE
+      // =======================================================================
+      function lerp(a, b, t) { return a + (b - a) * t; }
+
+      function lerpRGB(c1, c2, t) {
+        const u = Math.max(0, Math.min(1, t));
+        return `rgb(${Math.round(lerp(c1[0], c2[0], u))},${Math.round(lerp(c1[1], c2[1], u))},${Math.round(lerp(c1[2], c2[2], u))})`;
+      }
+
+      function getThermalColor(temp, alpha) {
+        let r, g, b;
+        if (temp >= 0) {
+          const t = Math.min(1, temp);
+          r = Math.round(lerp(215, 251, t));
+          g = Math.round(lerp(228, 155, t));
+          b = Math.round(lerp(238, 45, t));
+        } else {
+          const t = Math.min(1, -temp);
+          r = Math.round(lerp(215, 56, t));
+          g = Math.round(lerp(228, 189, t));
+          b = Math.round(lerp(238, 252, t));
+        }
+        return `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
+      }
+
+      function render(sun) {
+        const w = state.width;
+        const h = state.height;
+        ctx.clearRect(0, 0, w, h);
+
+        drawSkyAndCelestial(w, h, sun);
+        if (state.showShadows && sun.aboveHorizon && state.sunIntensity > 0.05) {
+          drawCastShadows(w, h, sun);
+        }
+        drawTerrainAndCreek(w, h, sun);
+        if (state.showGlow) {
+          drawThermalContourGlow(w, h);
+        }
+        drawDrawMist(w, h);
+        if (state.showArrows) {
+          drawSlopeFlowArrows(w, h, sun);
+        }
+        drawAmbientParticles(w, h);
+        drawPinsAndPlumes(w, h);
+        drawTerrainLabels(w, h);
+      }
+
+      function drawSkyAndCelestial(w, h, sun) {
+        const t = state.timeOfDay;
+        const sunInt = state.sunIntensity;
+
+        const nightTop = [6, 10, 22], nightBot = [15, 24, 44];
+        const dawnTop = [24, 36, 68], dawnBot = [192, 98, 72];
+        const dayTop = [18, 56, 108], dayBot = [86, 146, 202];
+        const duskTop = [26, 30, 62], duskBot = [176, 84, 66];
+
+        let topC, botC;
+        if (t < 5.0 || t >= 20.5) {
+          topC = nightTop; botC = nightBot;
+        } else if (t < 7.0) {
+          const u = (t - 5.0) / 2.0;
+          topC = nightTop.map((v, i) => lerp(v, dawnTop[i], u));
+          botC = nightBot.map((v, i) => lerp(v, dawnBot[i], u));
+        } else if (t < 9.0) {
+          const u = (t - 7.0) / 2.0;
+          topC = dawnTop.map((v, i) => lerp(v, dayTop[i], u));
+          botC = dawnBot.map((v, i) => lerp(v, dayBot[i], u));
+        } else if (t < 17.0) {
+          topC = dayTop; botC = dayBot;
+        } else if (t < 19.0) {
+          const u = (t - 17.0) / 2.0;
+          topC = dayTop.map((v, i) => lerp(v, duskTop[i], u));
+          botC = dayBot.map((v, i) => lerp(v, duskBot[i], u));
+        } else {
+          const u = (t - 19.0) / 1.5;
+          topC = duskTop.map((v, i) => lerp(v, nightTop[i], u));
+          botC = duskBot.map((v, i) => lerp(v, nightBot[i], u));
+        }
+
+        const overcast = (1 - sunInt) * 0.72;
+        const grad = ctx.createLinearGradient(0, 0, 0, h * 0.88);
+        grad.addColorStop(0, lerpRGB(topC, [34, 42, 54], overcast));
+        grad.addColorStop(1, lerpRGB(botC, [54, 64, 78], overcast));
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+
+        // Stars at night
+        const nightAlpha = Math.max(0, 1 - sun.elevation * 3.5) * (0.3 + 0.7 * sunInt);
+        if (nightAlpha > 0.05) {
+          for (let i = 0; i < stars.length; i++) {
+            const s = stars[i];
+            const tw = 0.65 + 0.35 * Math.sin(state.animTime * 2 + s.phase);
+            ctx.fillStyle = `rgba(226,232,240,${(nightAlpha * tw * 0.8).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(s.nx * w, s.ny * h, s.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Subtle dashed sun arc path
+        ctx.save();
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.14)';
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([4, 6]);
+        ctx.beginPath();
+        for (let k = 0; k <= 40; k++) {
+          const p = k / 40;
+          const ax = (0.04 + p * 0.92) * w;
+          const ay = (0.82 - Math.sin(p * Math.PI) * 0.73) * h;
+          if (k === 0) ctx.moveTo(ax, ay);
+          else ctx.lineTo(ax, ay);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // Glowing Sun Disk + Rays
+        if (sun.aboveHorizon) {
+          const sx = sun.sunX * w;
+          const sy = sun.sunY * h;
+          const vis = Math.min(1, sun.elevation * 3.5) * (0.25 + 0.75 * sunInt);
+
+          const halo = ctx.createRadialGradient(sx, sy, 4, sx, sy, 58);
+          halo.addColorStop(0, `rgba(254, 240, 138, ${(0.85 * vis).toFixed(3)})`);
+          halo.addColorStop(0.35, `rgba(251, 191, 36, ${(0.30 * vis).toFixed(3)})`);
+          halo.addColorStop(1, 'rgba(251, 191, 36, 0)');
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 58, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Subtle rotating sun rays
+          ctx.save();
+          ctx.strokeStyle = `rgba(254, 243, 199, ${(0.45 * vis).toFixed(3)})`;
+          ctx.lineWidth = 1.4;
+          for (let r = 0; r < 8; r++) {
+            const ang = (r / 8) * Math.PI * 2 + state.animTime * 0.12;
+            ctx.beginPath();
+            ctx.moveTo(sx + Math.cos(ang) * 16, sy + Math.sin(ang) * 16);
+            ctx.lineTo(sx + Math.cos(ang) * 24, sy + Math.sin(ang) * 24);
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          ctx.fillStyle = `rgba(254, 249, 195, ${(0.95 * vis).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 12, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // Subtle Moon at night
+          const moonProg = t >= 19.0 ? (t - 19.0) / 11.0 : (t + 5.0) / 11.0;
+          const mx = lerp(0.14, 0.86, moonProg) * w;
+          const my = (0.42 - Math.sin(moonProg * Math.PI) * 0.30) * h;
+          const mVis = Math.sin(moonProg * Math.PI) * (0.35 + 0.65 * sunInt);
+          ctx.fillStyle = `rgba(226, 232, 240, ${(0.85 * mVis).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(mx, my, 9, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      /**
+       * Renders volumetric semi-transparent cast shadow regions projecting from ridge peaks.
+       */
+      function drawCastShadows(w, h, sun) {
+        const shadowAlpha = Math.min(0.46, 0.18 + state.sunIntensity * 0.30) * Math.min(1, sun.elevation * 3);
+        if (shadowAlpha < 0.03) return;
+
+        ctx.save();
+        ctx.fillStyle = `rgba(4, 9, 22, ${shadowAlpha.toFixed(3)})`;
+
+        let inRun = false;
+        let startIdx = 0;
+
+        for (let i = 0; i <= N_COLS; i++) {
+          const shadowed = !isLit[i] && shadowTopY[i] < terrainY[i] - 0.002;
+          if (shadowed && !inRun) {
+            inRun = true;
+            startIdx = i;
+          } else if ((!shadowed || i === N_COLS) && inRun) {
+            const endIdx = shadowed ? i : i - 1;
+            if (endIdx > startIdx) {
+              ctx.beginPath();
+              for (let k = startIdx; k <= endIdx; k++) {
+                const x = (k / N_COLS) * w;
+                const y = shadowTopY[k] * h;
+                if (k === startIdx) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+              }
+              for (let k = endIdx; k >= startIdx; k--) {
+                ctx.lineTo((k / N_COLS) * w, terrainY[k] * h + 2);
+              }
+              ctx.closePath();
+              ctx.fill();
+            }
+            inRun = false;
+          }
+        }
+        ctx.restore();
+      }
+
+      /**
+       * Draws layered topographic terrain cross-section, draw creek, and trees.
+       */
+      function drawTerrainAndCreek(w, h, sun) {
+        const dayLit = Math.max(0.22, sun.elevation * (0.35 + 0.65 * state.sunIntensity));
+
+        // Optional Creek / Stream in Inner Draw bottom when waterCooling > 0
+        if (state.waterCooling > 0.01) {
+          const cxLeft = (DRAW_CENTER_NX - 0.042) * w;
+          const cxRight = (DRAW_CENTER_NX + 0.042) * w;
+          const wy = DRAW_WATER_Y * h;
+          const waterGrad = ctx.createLinearGradient(0, wy, 0, wy + 22);
+          waterGrad.addColorStop(0, lerpRGB([14, 72, 112], [38, 152, 210], dayLit));
+          waterGrad.addColorStop(1, '#081b2e');
+          ctx.fillStyle = waterGrad;
+          ctx.fillRect(cxLeft, wy, cxRight - cxLeft, 24);
+        }
+
+        // Main Terrain Polygon
+        ctx.beginPath();
+        ctx.moveTo(0, h);
+        for (let i = 0; i <= N_COLS; i++) {
+          ctx.lineTo((i / N_COLS) * w, terrainY[i] * h);
+        }
+        ctx.lineTo(w, h);
+        ctx.closePath();
+
+        const terrGrad = ctx.createLinearGradient(0, h * 0.22, 0, h);
+        terrGrad.addColorStop(0, lerpRGB([28, 36, 38], [76, 86, 68], dayLit));
+        terrGrad.addColorStop(0.45, lerpRGB([20, 26, 32], [52, 58, 52], dayLit));
+        terrGrad.addColorStop(1, '#0c111a');
+        ctx.fillStyle = terrGrad;
+        ctx.fill();
+
+        // Layered bedrock topographic contour lines
+        ctx.save();
+        ctx.clip();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
+        ctx.lineWidth = 1;
+        for (let off = 18; off < 220; off += 22) {
+          ctx.beginPath();
+          for (let i = 0; i <= N_COLS; i += 2) {
+            const x = (i / N_COLS) * w;
+            const y = terrainY[i] * h + off;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Vegetation silhouettes
+        for (let i = 0; i < trees.length; i++) {
+          const tr = trees[i];
+          const x = tr.nx * w;
+          const y = getTerrainYAt(tr.nx) * h;
+          const s = tr.size * (h / 460);
+          const litTree = isLit[getColIndex(tr.nx)] ? dayLit : dayLit * 0.45;
+          ctx.fillStyle = tr.isConifer
+            ? lerpRGB([10, 24, 22], [26, 64, 48], litTree)
+            : lerpRGB([24, 32, 22], [64, 78, 46], litTree);
+          ctx.beginPath();
+          ctx.moveTo(x, y - 16 * s);
+          ctx.lineTo(x - 5 * s, y + 1);
+          ctx.lineTo(x + 5 * s, y + 1);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      /**
+       * Dynamic surface thermal glow line hugging the exact terrain contour.
+       */
+      function drawThermalContourGlow(w, h) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 3.2;
+
+        for (let i = 0; i < N_COLS; i++) {
+          const th = surfaceThermal[i];
+          if (Math.abs(th) < 0.05) continue;
+          const x1 = (i / N_COLS) * w;
+          const y1 = terrainY[i] * h;
+          const x2 = ((i + 1) / N_COLS) * w;
+          const y2 = terrainY[i + 1] * h;
+
+          ctx.strokeStyle = getThermalColor(th, Math.min(0.85, Math.abs(th) * 0.95));
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      /**
+       * Cool blue mist pooling in the inner draw when waterCooling or cold drainage is active.
+       */
+      function drawDrawMist(w, h) {
+        const drawTh = surfaceThermal[getColIndex(DRAW_CENTER_NX)];
+        const pool = Math.max(0, state.waterCooling * 0.72 + Math.max(0, -drawTh) * 0.55);
+        if (pool < 0.12) return;
+
+        const topY = (DRAW_WATER_Y - 0.05 - pool * 0.11) * h;
+        const botY = DRAW_WATER_Y * h + 4;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(w, 0);
+        for (let i = N_COLS; i >= 0; i--) {
+          ctx.lineTo((i / N_COLS) * w, getAirFloorY(i / N_COLS) * h);
+        }
+        ctx.closePath();
+        ctx.clip();
+
+        const g = ctx.createLinearGradient(0, topY, 0, botY);
+        g.addColorStop(0, 'rgba(56, 189, 248, 0)');
+        g.addColorStop(0.55, `rgba(56, 189, 248, ${(pool * 0.16).toFixed(3)})`);
+        g.addColorStop(1, `rgba(125, 211, 252, ${(pool * 0.30).toFixed(3)})`);
+        ctx.fillStyle = g;
+        ctx.fillRect(w * 0.54, topY, w * 0.32, botY - topY);
+        ctx.restore();
+      }
+
+      /**
+       * Crisp Slope Flow Arrows along the basin and all three slopes.
+       */
+      function drawSlopeFlowArrows(w, h, sun) {
+        const samplePoints = [
+          0.12, 0.21,                   // Left Basin
+          0.32, 0.39, 0.44,             // Outer Front Face
+          0.54, 0.61, 0.67,             // Inner Backslope
+          0.77, 0.81, 0.85,             // Tall Main Face
+          0.94                          // Upper Plateau
+        ];
+
+        ctx.save();
+        ctx.lineWidth = 2.0;
+        ctx.lineCap = 'round';
+
+        for (let i = 0; i < samplePoints.length; i++) {
+          const nx = samplePoints[i];
+          const ny = getAirFloorY(nx) - 0.042;
+          const f = getWindField(nx, ny, sun);
+          const mag = Math.hypot(f.vx, f.vy);
+          if (mag < 0.012) continue;
+
+          const len = Math.min(30, 10 + mag * 110);
+          const ang = Math.atan2(f.vy * h, f.vx * w);
+          const x = nx * w;
+          const y = ny * h;
+          const ex = x + Math.cos(ang) * len;
+          const ey = y + Math.sin(ang) * len;
+
+          ctx.strokeStyle = getThermalColor(f.temp, 0.82);
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(ex, ey);
+          const head = 6.5;
+          ctx.lineTo(ex - head * Math.cos(ang - 0.5), ey - head * Math.sin(ang - 0.5));
+          ctx.moveTo(ex, ey);
+          ctx.lineTo(ex - head * Math.cos(ang + 0.5), ey - head * Math.sin(ang + 0.5));
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawAmbientParticles(w, h) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        for (let i = 0; i < ambientParticles.length; i++) {
+          const p = ambientParticles[i];
+          const life = p.age / p.maxAge;
+          const fade = Math.sin(Math.min(1, life) * Math.PI);
+          if (fade < 0.03 || p.trail.length < 2) continue;
+
+          ctx.strokeStyle = getThermalColor(p.temp, fade * 0.68);
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          for (let j = 0; j < p.trail.length; j++) {
+            const pt = p.trail[j];
+            if (j === 0) ctx.moveTo(pt.nx * w, pt.ny * h);
+            else ctx.lineTo(pt.nx * w, pt.ny * h);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawPinsAndPlumes(w, h) {
+        ctx.save();
+        for (let k = 0; k < pins.length; k++) {
+          const pin = pins[k];
+          const pal = PIN_PALETTE[pin.colorIdx];
+
+          for (let i = 0; i < pin.particles.length; i++) {
+            const p = pin.particles[i];
+            const life = p.age / p.maxAge;
+            const fade = (1 - life) * Math.min(1, life * 6);
+            if (fade < 0.02) continue;
+
+            const x = p.nx * w;
+            const y = p.ny * h;
+            const r = p.size * (0.8 + life * 1.9);
+            const g = ctx.createRadialGradient(x, y, 0.5, x, y, r * 2.2);
+            g.addColorStop(0, `rgba(${pal.rgb}, ${(fade * 0.78).toFixed(3)})`);
+            g.addColorStop(1, `rgba(${pal.rgb}, 0)`);
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(x, y, r * 2.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Pin Marker
+          const px = pin.nx * w;
+          const py = pin.ny * h;
+          const pulse = 7 + Math.sin(state.animTime * 4 + k) * 2.5;
+          ctx.strokeStyle = `rgba(${pal.rgb}, 0.7)`;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(px, py, pulse, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.fillStyle = pal.hex;
+          ctx.beginPath();
+          ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawTerrainLabels(w, h) {
+        const small = w < 600;
+        ctx.save();
+        ctx.font = `700 ${small ? 9 : 11}px ${getComputedStyle(document.body).fontFamily}`;
+        ctx.textAlign = 'center';
+
+        const labels = [
+          { x: 0.13, y: 0.93, text: 'LEFT BASIN', col: '#94a3b8' },
+          { x: 0.48, y: 0.57, text: 'FRONT RIDGE', col: '#fbbf24' },
+          { x: 0.73, y: 0.90, text: state.waterCooling > 0.01 ? 'INNER DRAW (CREEK)' : 'INNER DRAW (DRY)', col: '#38bdf8' },
+          { x: 0.92, y: 0.32, text: 'PRIMARY RIDGE', col: '#f97316' }
+        ];
+
+        for (let i = 0; i < labels.length; i++) {
+          const lb = labels[i];
+          const tw = ctx.measureText(lb.text).width + 14;
+          const bx = Math.max(6, Math.min(w - tw - 6, lb.x * w - tw / 2));
+          const by = lb.y * h - 10;
+          ctx.fillStyle = 'rgba(7, 11, 18, 0.75)';
+          ctx.strokeStyle = lb.col;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect(bx, by, tw, 19, 5);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#f1f5f9';
+          ctx.fillText(lb.text, bx + tw / 2, by + 13);
+        }
+        ctx.restore();
+      }
+
+      // =======================================================================
+      // 7. TELEMETRY & TACTICAL NOTES
+      // =======================================================================
+      function formatClock(hours) {
+        const m = Math.round(((hours % 24) + 24) % 24 * 60) % 1440;
+        return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+      }
+
+      function getPhase(h) {
+        if (h >= 5.5 && h < 7.5) return 'Dawn';
+        if (h >= 7.5 && h < 11.0) return 'Mid-Morning';
+        if (h >= 11.0 && h < 14.5) return 'Solar Noon';
+        if (h >= 14.5 && h < 18.0) return 'Late Afternoon';
+        if (h >= 18.0 && h < 20.5) return 'Dusk';
+        return 'Night';
+      }
+
+      function avgZone(nxStart, nxEnd) {
+        const i0 = getColIndex(nxStart);
+        const i1 = getColIndex(nxEnd);
+        let sumTh = 0, sumLit = 0, count = 0;
+        for (let i = i0; i <= i1; i++) {
+          sumTh += surfaceThermal[i];
+          sumLit += isLit[i];
+          count++;
+        }
+        return { thermal: sumTh / count, litFrac: sumLit / count };
+      }
+
+      function setZoneUI(badgeEl, flowEl, zone, sunAbove) {
+        if (!sunAbove) {
+          badgeEl.textContent = 'NIGHT';
+          badgeEl.className = 'badge badge-night';
+        } else if (zone.litFrac > 0.55) {
+          badgeEl.textContent = 'SUNLIT';
+          badgeEl.className = 'badge badge-sun';
+        } else if (zone.litFrac > 0.15) {
+          badgeEl.textContent = 'PARTIAL';
+          badgeEl.className = 'badge badge-sun';
+        } else {
+          badgeEl.textContent = 'SHADOWED';
+          badgeEl.className = 'badge badge-shadow';
+        }
+
+        if (zone.thermal > 0.30) {
+          flowEl.textContent = '↑ Strong Upslope';
+          flowEl.className = 'telem-flow flow-up';
+        } else if (zone.thermal > 0.08) {
+          flowEl.textContent = '↗ Light Upslope';
+          flowEl.className = 'telem-flow flow-up';
+        } else if (zone.thermal >= -0.10) {
+          flowEl.textContent = '⟲ Reversing / Calm';
+          flowEl.className = 'telem-flow flow-rev';
+        } else if (zone.thermal > -0.35) {
+          flowEl.textContent = '↘ Light Downslope';
+          flowEl.className = 'telem-flow flow-down';
+        } else {
+          flowEl.textContent = '↓ Strong Drainage';
+          flowEl.className = 'telem-flow flow-down';
+        }
+      }
+
+      function updateTelemetry(sun) {
+        const clk = formatClock(state.timeOfDay);
+        const ph = getPhase(state.timeOfDay);
+        timeReadout.textContent = clk;
+        clockTime.textContent = clk;
+        clockPhase.textContent = ph;
+
+        sunReadout.textContent = `${Math.round(state.sunIntensity * 100)}%`;
+        const wPct = Math.round(state.waterCooling * 100);
+        waterReadout.textContent = wPct === 0 ? '0% (Dry Draw)' : `${wPct}% (Creek)`;
+        const rw = state.ridgetopWind;
+        windReadout.textContent = rw === 0 ? '0 mph (Calm)' : `${rw > 0 ? '+' : ''}${rw.toFixed(1)} mph (${rw > 0 ? 'W→E' : 'E→W'})`;
+
+        const outer = avgZone(0.28, 0.46);
+        const inner = avgZone(0.50, 0.70);
+        const main = avgZone(0.75, 0.88);
+        const draw = avgZone(0.70, 0.76);
+
+        setZoneUI(badgeOuter, flowOuter, outer, sun.aboveHorizon);
+        setZoneUI(badgeInner, flowInner, inner, sun.aboveHorizon);
+        setZoneUI(badgeMain, flowMain, main, sun.aboveHorizon);
+
+        const poolVal = Math.max(0, state.waterCooling * 0.75 + Math.max(0, -draw.thermal) * 0.65);
+        badgeDraw.textContent = state.waterCooling > 0.01 ? 'CREEK' : 'DRY';
+        badgeDraw.className = poolVal > 0.45 ? 'badge badge-shadow' : 'badge badge-night';
+        if (poolVal > 0.65) {
+          flowDraw.textContent = '≈ Heavy Cold Pool';
+          flowDraw.className = 'telem-flow flow-pool';
+        } else if (poolVal > 0.30) {
+          flowDraw.textContent = '≈ Moderate Pooling';
+          flowDraw.className = 'telem-flow flow-pool';
+        } else {
+          flowDraw.textContent = '↑ Mixed / Lifting';
+          flowDraw.className = 'telem-flow flow-up';
+        }
+
+        // Dynamic Tactical Notes
+        if (outer.thermal > 0.15 && inner.thermal < -0.05) {
+          huntingNote.textContent = 'Differential heating: Outer Front Face is pulling scent uphill while the shadowed Inner Backslope still drains cold into the draw—prime ambush window on the front ridge.';
+          fireNote.textContent = 'Asymmetric spread: Outer slope accelerates upslope while the shaded inner draw remains cool and sluggish; watch for sudden ignition jump when sun clears the ridge.';
+        } else if (main.thermal > 0.28 && inner.thermal > 0.10) {
+          huntingNote.textContent = 'Full midday anabatic lift across both ridges; scent climbs steeply out of the inner draw toward both peaks. Approach bedded game from below or cross-wind.';
+          fireNote.textContent = 'High upslope run potential on the steep Tall Main Face; strong preheating and rapid fire-front acceleration toward the Primary Ridge plateau.';
+        } else if (sun.aboveHorizon && main.litFrac < 0.35 && state.timeOfDay > 14.5) {
+          huntingNote.textContent = 'Early afternoon shadow from the Primary Ridge is cooling the inner draw first—expect early katabatic reversal pulling scent down into the creek bottom.';
+          fireNote.textContent = 'Shadow-induced afternoon reversal in the hidden draw: upslope runs stall and smoke begins banking down into the valley floor before sunset.';
+        } else if (!sun.aboveHorizon) {
+          huntingNote.textContent = 'Steady nighttime katabatic drainage pours down both slopes into the inner draw and spills across the left basin. Hunt upper benches to keep scent above low basins.';
+          fireNote.textContent = 'Cool downslope drainage moderates uphill fire runs but traps heavy smoke in the inner draw inversion; watch for reduced visibility in the trough.';
+        } else {
+          huntingNote.textContent = 'Thermal transition window: winds are light and swirling as slopes switch direction. Monitor your scent pins closely before committing to a stalk.';
+          fireNote.textContent = 'Transition period with erratic local eddies; monitor smoke columns for abrupt direction reversals along the secondary and primary ridges.';
+        }
+      }
+
+      // =======================================================================
+      // 8. INTERACTIONS & EVENTS
+      // =======================================================================
+      function resizeCanvas() {
+        const rect = wrapper.getBoundingClientRect();
+        state.width = Math.max(300, Math.floor(rect.width));
+        state.height = Math.max(260, Math.floor(rect.height));
+        state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(state.width * state.dpr);
+        canvas.height = Math.floor(state.height * state.dpr);
+        ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+
+      function handleCanvasClick(e) {
+        const rect = canvas.getBoundingClientRect();
+        const cx = e.touches ? e.touches[0].clientX : e.clientX;
+        const cy = e.touches ? e.touches[0].clientY : e.clientY;
+        const nx = Math.max(0.02, Math.min(0.98, (cx - rect.left) / rect.width));
+        let ny = Math.max(0.06, Math.min(0.94, (cy - rect.top) / rect.height));
+        const floorY = getAirFloorY(nx);
+        if (ny > floorY - 0.015) ny = floorY - 0.015;
+
+        if (pins.length < 3) {
+          const newPin = { nx, ny, colorIdx: nextPinColorIdx % 3, particles: [] };
+          nextPinColorIdx++;
+          initPinParticles(newPin);
+          pins.push(newPin);
+        } else {
+          // Recycle oldest pin to new location
+          const recycled = pins.shift();
+          recycled.nx = nx;
+          recycled.ny = ny;
+          initPinParticles(recycled);
+          pins.push(recycled);
+        }
+        pinCountText.textContent = `${pins.length} / 3`;
+      }
+
+      canvas.addEventListener('mousedown', handleCanvasClick);
+      canvas.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        handleCanvasClick(e);
+      }, { passive: false });
+
+      timeSlider.addEventListener('input', () => {
+        state.timeOfDay = parseFloat(timeSlider.value);
+      });
+
+      sunSlider.addEventListener('input', () => {
+        state.sunIntensity = parseFloat(sunSlider.value) / 100;
+      });
+
+      waterSlider.addEventListener('input', () => {
+        state.waterCooling = parseFloat(waterSlider.value) / 100;
+      });
+
+      windSlider.addEventListener('input', () => {
+        state.ridgetopWind = parseFloat(windSlider.value);
+      });
+
+      toggleShadows.addEventListener('change', () => { state.showShadows = toggleShadows.checked; });
+      toggleArrows.addEventListener('change', () => { state.showArrows = toggleArrows.checked; });
+      toggleGlow.addEventListener('change', () => { state.showGlow = toggleGlow.checked; });
+      toggleLag.addEventListener('change', () => { state.thermalLag = toggleLag.checked; });
+
+      function updatePlayBtn() {
+        if (state.isPlaying) {
+          playBtn.textContent = '⏸ Pause';
+          playBtn.className = 'btn btn-playing';
+        } else {
+          playBtn.textContent = '▶ Play 24h';
+          playBtn.className = 'btn btn-primary';
+        }
+      }
+
+      playBtn.addEventListener('click', () => {
+        state.isPlaying = !state.isPlaying;
+        updatePlayBtn();
+      });
+
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const t = parseFloat(btn.getAttribute('data-time'));
+          state.timeOfDay = t;
+          timeSlider.value = t;
+          state.isPlaying = false;
+          updatePlayBtn();
+          updateSolarAndThermal(0.016, !state.thermalLag);
+        });
+      });
+
+      clearPinsBtn.addEventListener('click', () => {
+        pins.length = 0;
+        nextPinColorIdx = 0;
+        pinCountText.textContent = '0 / 3';
+      });
+
+      // =======================================================================
+      // 9. MAIN ANIMATION LOOP
+      // =======================================================================
+      let lastTs = 0;
+
+      function animate(ts) {
+        if (!lastTs) lastTs = ts;
+        const dt = Math.min(0.05, (ts - lastTs) / 1000);
+        lastTs = ts;
+        state.animTime += dt;
+
+        if (state.isPlaying) {
+          state.timeOfDay = (state.timeOfDay + dt * state.playSpeed) % 24;
+          timeSlider.value = state.timeOfDay.toFixed(2);
+        }
+
+        const sun = updateSolarAndThermal(dt, false);
+        updateParticles(dt, sun);
+        render(sun);
+        updateTelemetry(sun);
+
+        requestAnimationFrame(animate);
+      }
+
+      window.onload = function () {
+        initTerrain();
+        resizeCanvas();
+        updateSolarAndThermal(0.016, true); // Seed initial thermal state cleanly
+        updatePlayBtn();
+        requestAnimationFrame(animate);
+      };
+    })();
+  </script>
+</body>
+</html>
